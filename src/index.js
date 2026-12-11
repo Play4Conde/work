@@ -1,13 +1,13 @@
-const M3U_SOURCE_URL = "https://raw.githubusercontent.com/Play4Conde/Tula-IPTV.m3u/refs/heads/main/Tula-IPTV.m3u";
+const M3U_SOURCE_URL = "https://raw.githubusercontent.com/Play4Conde/Tula-IPTV.m3u/refs/heads/main/Playlink1.m3u";
 
 const USERS = {
-  "310500": {
+  "314566": {
     password: "Tula98#kP2mX7",
     maxConnections: "1",
     expDate: null
   },
-  "usuario2": {
-    password: "ClaveUser2#2026",
+  "Play4Conde": {
+    password: "Admin310500",
     maxConnections: "1",
     expDate: null
   }
