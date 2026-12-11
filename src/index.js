@@ -1,15 +1,18 @@
 const M3U_SOURCE_URL = "https://raw.githubusercontent.com/Play4Conde/Tula-IPTV.m3u/refs/heads/main/Playlink1.m3u";
+const SESSION_TTL_SECONDS = 300; // 5 minutos de ventana activa por IP
 
 const USERS = {
-  "314566": {
+  "310500": {
     password: "Tula98#kP2mX7",
-    maxConnections: "1",
-    expDate: null
+    maxConnections: 1,
+    expDate: null,
+    active: true
   },
   "Play4Conde": {
     password: "Admin310500",
-    maxConnections: "1",
-    expDate: null
+    maxConnections: 2,
+    expDate: null,
+    active: true
   }
 };
 
@@ -18,11 +21,36 @@ function validateUser(username, password) {
   if (!user || user.password !== password) {
     return { valid: false, reason: "Invalid" };
   }
+  if (user.active === false) {
+    return { valid: false, reason: "Disabled" };
+  }
   const nowSec = Math.floor(Date.now() / 1000);
   if (user.expDate && nowSec > Number(user.expDate)) {
     return { valid: false, reason: "Expired" };
   }
   return { valid: true, user };
+}
+
+async function checkAndRegisterConnection(env, username, maxConn, ip) {
+  if (!env || !env.SESSIONS_KV) {
+    return { allowed: true, activeCount: 0 };
+  }
+
+  const limit = Math.max(1, Number(maxConn) || 1);
+  const prefix = `conn:${username}:`;
+  const list = await env.SESSIONS_KV.list({ prefix });
+  const activeIps = new Set(list.keys.map((k) => k.name.slice(prefix.length)));
+
+  if (!activeIps.has(ip) && activeIps.size >= limit) {
+    return { allowed: false, activeCount: activeIps.size };
+  }
+
+  await env.SESSIONS_KV.put(`${prefix}${ip}`, String(Date.now()), {
+    expirationTtl: SESSION_TTL_SECONDS
+  });
+
+  activeIps.add(ip);
+  return { allowed: true, activeCount: activeIps.size };
 }
 
 function parseM3U(m3uText) {
@@ -81,12 +109,20 @@ function parseM3U(m3uText) {
   return { categories, streams };
 }
 
+function findStreamById(streams, rawIdWithExt) {
+  const cleanId = String(rawIdWithExt || "").replace(/\.(m3u8|ts|mp4|mkv)$/i, "");
+  const numericId = Number(cleanId);
+  return streams.find((s) => s.stream_id === numericId || String(s.stream_id) === cleanId);
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     const username = url.searchParams.get("username") || "";
     const password = url.searchParams.get("password") || "";
     const action = url.searchParams.get("action") || "";
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+
     const check = validateUser(username, password);
 
     if (url.pathname.endsWith("/player_api.php")) {
@@ -95,6 +131,30 @@ export default {
           JSON.stringify({ user_info: { auth: 0, status: check.reason } }),
           {
             status: 401,
+            headers: { "Content-Type": "application/json; charset=utf-8" }
+          }
+        );
+      }
+
+      const connCheck = await checkAndRegisterConnection(
+        env,
+        username,
+        check.user.maxConnections,
+        clientIp
+      );
+
+      if (!connCheck.allowed) {
+        return new Response(
+          JSON.stringify({
+            user_info: {
+              auth: 0,
+              status: "MaxConnectionsReached",
+              max_connections: String(check.user.maxConnections),
+              active_cons: String(connCheck.activeCount)
+            }
+          }),
+          {
+            status: 429,
             headers: { "Content-Type": "application/json; charset=utf-8" }
           }
         );
@@ -145,9 +205,9 @@ export default {
           status: "Active",
           exp_date: check.user.expDate ? String(check.user.expDate) : null,
           is_trial: "0",
-          active_cons: "0",
+          active_cons: String(connCheck.activeCount),
           created_at: "1700000000",
-          max_connections: String(check.user.maxConnections || "1"),
+          max_connections: String(check.user.maxConnections || 1),
           allowed_output_formats: ["m3u8", "ts"]
         },
         server_info: {
@@ -167,9 +227,62 @@ export default {
       });
     }
 
+    const liveMatch = url.pathname.match(/\/live\/([^/]+)\/([^/]+)\/([^/]+)$/);
+    if (liveMatch) {
+      const streamUser = decodeURIComponent(liveMatch[1]);
+      const streamPass = decodeURIComponent(liveMatch[2]);
+      const streamFile = liveMatch[3];
+      const streamCheck = validateUser(streamUser, streamPass);
+
+      if (!streamCheck.valid) {
+        return new Response("Acceso denegado al canal.", { status: 401 });
+      }
+
+      const connCheck = await checkAndRegisterConnection(
+        env,
+        streamUser,
+        streamCheck.user.maxConnections,
+        clientIp
+      );
+
+      if (!connCheck.allowed) {
+        return new Response("Límite de conexiones simultáneas alcanzado.", { status: 429 });
+      }
+
+      const upstream = await fetch(M3U_SOURCE_URL, {
+        headers: { "User-Agent": "Mozilla/5.0" }
+      });
+      if (!upstream.ok) {
+        return new Response("Error al leer la lista de canales.", { status: 502 });
+      }
+
+      const m3uText = await upstream.text();
+      const { streams } = parseM3U(m3uText);
+      const targetStream = findStreamById(streams, streamFile);
+
+      if (!targetStream || !targetStream.direct_source) {
+        return new Response("Canal no encontrado.", { status: 404 });
+      }
+
+      return Response.redirect(targetStream.direct_source, 302);
+    }
+
     if (!check.valid) {
-      return new Response("Acceso denegado: usuario o contraseña incorrectos.", {
+      return new Response("Acceso denegado: cuenta inactiva, vencida o credenciales incorrectas.", {
         status: 401
+      });
+    }
+
+    const connCheck = await checkAndRegisterConnection(
+      env,
+      username,
+      check.user.maxConnections,
+      clientIp
+    );
+
+    if (!connCheck.allowed) {
+      return new Response("Límite de conexiones simultáneas alcanzado para este usuario.", {
+        status: 429
       });
     }
 
