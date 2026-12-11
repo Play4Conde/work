@@ -10,7 +10,7 @@ const USERS = {
   },
   "Play4Conde": {
     password: "Admin310500",
-    maxConnections: 2,
+    maxConnections: 1,
     expDate: null,
     active: true
   }
