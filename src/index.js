@@ -13,6 +13,12 @@ const USERS = {
     maxConnections: 1,
     expDate: null,
     active: true
+  },
+  "Zenith": {
+    password: "Morrasconrifle123",
+    maxConections: 1,
+    expDate: null,
+    active: true
   }
 };
 
