@@ -1,4 +1,4 @@
-const M3U_SOURCE_URL = "https://raw.githubusercontent.com/Play4Conde/Tula-IPTV.m3u/refs/heads/main/Playlink1.m3u";
+const DEFAULT_M3U_URL = "https://raw.githubusercontent.com/Play4Conde/Tula-IPTV.m3u/refs/heads/main/Playlink1.m3u";
 const SESSION_TTL_SECONDS = 300; // 5 minutos de ventana activa por IP
 
 const USERS = {
@@ -36,6 +36,12 @@ function validateUser(username, password) {
     return { valid: false, reason: "Expired" };
   }
   return { valid: true, user };
+}
+
+function getUserM3UUrl(user) {
+  return (user && user.m3uUrl && String(user.m3uUrl).trim())
+    ? String(user.m3uUrl).trim()
+    : DEFAULT_M3U_URL;
 }
 
 async function checkAndRegisterConnection(env, username, maxConn, ip) {
@@ -167,7 +173,8 @@ export default {
         );
       }
 
-      const upstream = await fetch(M3U_SOURCE_URL, {
+      const sourceUrl = getUserM3UUrl(check.user);
+      const upstream = await fetch(sourceUrl, {
         headers: { "User-Agent": "Mozilla/5.0" }
       });
       const m3uText = upstream.ok ? await upstream.text() : "";
@@ -256,7 +263,8 @@ export default {
         return new Response("Límite de conexiones simultáneas alcanzado.", { status: 429 });
       }
 
-      const upstream = await fetch(M3U_SOURCE_URL, {
+      const sourceUrl = getUserM3UUrl(streamCheck.user);
+      const upstream = await fetch(sourceUrl, {
         headers: { "User-Agent": "Mozilla/5.0" }
       });
       if (!upstream.ok) {
@@ -293,7 +301,8 @@ export default {
       });
     }
 
-    const upstream = await fetch(M3U_SOURCE_URL, {
+    const sourceUrl = getUserM3UUrl(check.user);
+    const upstream = await fetch(sourceUrl, {
       headers: { "User-Agent": "Mozilla/5.0" }
     });
 
