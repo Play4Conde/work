@@ -2,8 +2,8 @@ const M3U_SOURCE_URL = "https://raw.githubusercontent.com/Play4Conde/Tula-IPTV.m
 const SESSION_TTL_SECONDS = 300; // 5 minutos de ventana activa por IP
 
 const USERS = {
-  "314566": {
-    password: "Tula98#kP2mX7",
+  "Tulaiptv1": {
+    password: "310500",
     maxConnections: 1,
     expDate: null,
     active: true
