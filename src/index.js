@@ -7,6 +7,7 @@ const USERS = {
     maxConnections: 1,
     expDate: null,
     active: true
+    m3uUrl: https://raw.githubusercontent.com/Play4Conde/Tula-IPTV.m3u/refs/heads/main/Playlink2.m3u
   },
   "Play4Conde": {
     password: "Admin310500",
